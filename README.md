@@ -1,80 +1,139 @@
 # Shfayim EV charge
 
-Start a charge at the Shfayim parking lot by telling Siri the station number and the cable, instead of scanning two QR codes and typing your details every time.
+Start charging your car at the Shfayim parking lot by talking to Siri. No QR codes to scan, and no car or phone number to type each time.
 
-> "Hey Siri, charge the car." "Which station?" "5121." "Cable A or B?" "Cable A."
+> **You:** Hey Siri, charge the car.<br>
+> **Siri:** Which station?<br>
+> **You:** 5121.<br>
+> **Siri:** Cable A or B?<br>
+> **You:** Cable A.
 
-Safari opens on the card page with the station, car and phone number already filled in. You pay by card, then press Start, or have it pressed for you.
+Safari then opens the parking operator's website and goes straight to the card page. You enter your card and press Start.
 
-This is unofficial and not connected to the parking operator. It uses their normal website, so it can stop working when they change it. If that happens, scan the QR codes as usual.
+This is an unofficial helper for the operator's normal website, [evcapp.20fl.co.il](https://evcapp.20fl.co.il/). If the site changes, it may stop working. You can always scan the QR codes as usual.
+
+**On this page:** [Set up](#set-up-your-iphone) · [Charge](#charge-your-car) · [Fix a problem](#if-something-goes-wrong) · [Add a station](#add-a-station) · [Privacy and payment](#privacy-and-payment) · [Technical details](#technical-details)
 
 ## Set up your iPhone
 
-You need Safari as the default browser, because the shortcut opens a web page.
+You do this once. You need iOS 15.1 or later, with Safari as your default browser.
+
+There are three parts to install: **Userscripts**, a free app that lets Safari run small scripts; **the script**, which fills in the charging site for you; and **the shortcut**, which lets you start it with Siri.
+
+### 1. Install Userscripts and turn it on
 
 1. Install [Userscripts](https://apps.apple.com/app/userscripts/id1463298887) from the App Store and open it once.
-2. Turn Userscripts on and [allow it on the charging site only](#allow-userscripts-on-the-charging-site-only).
-3. In Safari, open [the script](https://raw.githubusercontent.com/denisvitchevsky/shfayim-ev-charge/main/shfayim-ev-charge.user.js). Tap the page menu button by the address bar, choose Userscripts, and tap the install prompt. If Safari asks about access to `raw.githubusercontent.com`, choose **Allow for One Day**, which is enough to install.
-   To check it, open [`evcapp.20fl.co.il/#evc=settings`](https://evcapp.20fl.co.il/#evc=settings). If you see "EV charge settings", the script is running. If you see the site's camera screen, it isn't installed or isn't allowed on the site.
-4. In Safari, open [the shortcut](https://github.com/denisvitchevsky/shfayim-ev-charge/raw/main/Charge%20the%20car.shortcut), open the downloaded file and add it. If that doesn't work, [make it by hand](#make-the-shortcut-by-hand).
+2. Go to Settings → Apps → Safari → Extensions → Userscripts. Before iOS 18, Safari is directly in Settings.
+3. Turn on **Allow Extension**.
+4. Under Permissions, set **Other Websites** to **Ask**. This keeps Userscripts off every site you haven't allowed.
 
-### Allow Userscripts on the charging site only
+### 2. Install the script
 
-Userscripts suggests allowing it on all websites. You don't need that here, and it's safer not to.
+1. Open [the script](https://raw.githubusercontent.com/denisvitchevsky/shfayim-ev-charge/main/shfayim-ev-charge.user.js) in Safari. You'll see a page of code.
+2. Tap the page menu button next to the web address, then tap **Userscripts**.
+3. If Safari asks about access to `raw.githubusercontent.com`, choose **Allow for One Day**. It's only needed for installing.
+4. Tap the install prompt in the Userscripts window and confirm.
 
-1. Open Settings → Apps → Safari → Extensions → Userscripts and turn on **Allow Extension**. Before iOS 18, Safari is directly in Settings, not under Apps.
-2. On the same screen, under Permissions, set **Other Websites** to **Ask**.
-3. In Safari, open [evcapp.20fl.co.il](https://evcapp.20fl.co.il/). It may ask for the camera, which you can decline for now.
-4. Tap the page menu button by the address bar, then Userscripts, and choose **Always Allow**. If Safari then asks where, choose this website only, not every website.
+### 3. Allow it on the charging site
 
-To check it, go back to the screen in step 1. `evcapp.20fl.co.il` should be listed under Permissions as **Allow**, and Other Websites should still say **Ask**. You can change or remove access there at any time.
+1. Open [evcapp.20fl.co.il](https://evcapp.20fl.co.il/) in Safari. If it asks for the camera, you can decline.
+2. Tap the page menu button, then **Userscripts**, then **Always Allow**. If Safari asks where, choose this website only.
 
-The wording can differ a little between iOS versions.
+**Check that it works:** open [the script's settings](https://evcapp.20fl.co.il/#evc=settings). You should see a page titled "EV charge settings". You can enter your car and phone number there now, or wait until your first charge.
 
-## Charge
+If you see the site's camera screen instead, the script isn't running. Go back over steps 1 to 3 before you continue.
 
-1. Plug the cable into the car first. The site rejects a cable that isn't connected.
-2. Say "Hey Siri, charge the car", then the station number and the cable.
-3. The first time, type your car and phone number into the site's form. They're saved on your phone and filled in from then on.
-4. Check that the station in the bar at the top is the one in front of you, then pay by card.
-5. Press Start. After your first charge you can choose **Press Start for me next time**.
+### 4. Add the shortcut
 
-To change your details or that choice, open [`evcapp.20fl.co.il/#evc=settings`](https://evcapp.20fl.co.il/#evc=settings).
+1. Open [the shortcut](https://github.com/denisvitchevsky/shfayim-ev-charge/raw/main/Charge%20the%20car.shortcut) in Safari and download it.
+2. Open the downloaded file and add it to Shortcuts. If that doesn't work, [make it by hand](#make-the-shortcut-by-hand).
 
-If something goes wrong, the script stops and leaves you on the site's own page. It never retries a payment, and never presses Start twice.
+The first time you use it, your iPhone asks whether the shortcut may open the website. Allow it.
+
+Button names can differ a little between iOS versions.
+
+## Charge your car
+
+1. **Plug in first.** The site rejects a cable that isn't connected to a car.
+2. **Tell Siri.** Say "Hey Siri, charge the car", then give the station number and the cable.
+3. **Fill in your details, the first time only.** If you haven't saved your car and phone number yet, type them into the site's form. After that they're filled in for you.
+4. **Check the station.** A bar at the top of the page shows the station and cable, such as "5121 · A". Make sure they match the ones in front of you.
+5. **Pay.** Enter your card. Safari can fill it in if you've saved it on your iPhone.
+6. **Press Start.** At the end, you can tap **Press Start for me next time** to skip this step from then on.
+
+To change your car number, phone number or the Start choice, open [the script's settings](https://evcapp.20fl.co.il/#evc=settings).
+
+## If something goes wrong
+
+| What you see | What to do |
+|---|---|
+| The site's camera screen, with no bar at the top | The script isn't running. Repeat [steps 1 to 3](#1-install-userscripts-and-turn-it-on) of the setup. |
+| "Scan the QR under your cable letter." | This station isn't in the list yet. Scan the code once, and your phone remembers that cable. |
+| "The site didn't accept this cable." | Check that the cable is plugged into the car, then tap **Try again**. |
+| The wrong station or cable in the bar | Don't pay. Start again with Siri. |
+| "This is taking longer than it should." | Tap **Try again**, or **Scan with camera**. |
+| "The card wasn't approved." | Nothing was retried. Continue on the site's own page. |
+| A different browser opens | Make Safari your default browser in Settings. |
+
+If the script can't continue, it stops and leaves you on the site's own page, where you can finish by hand.
 
 ## Add a station
 
-If a station isn't in [`stations.json`](stations.json), the site's camera opens. Scan the QR under your cable letter, and your phone remembers that cable.
+[`stations.json`](stations.json) lists the stations that work right away. Your phone downloads the latest list each time you open the charging site.
 
-To add it for everyone, tap **Share this station** at the end, which opens a filled-in GitHub issue. A photo that shows the station number and both lower QR codes works too. On a Mac, `swift tools/read-photos.swift photo.heic` prints the number and the codes.
+If your station isn't listed, use Siri as usual. The site's camera opens, and you scan the QR code under your cable letter. Your phone remembers that cable from then on.
 
-For the repo owner: add the `approved` label to the issue. The station is then checked, added to the list, and picked up by every phone the next time it opens the site.
+To add it for everyone, do one of these:
 
-## Customize
+- **From your phone:** after charging, tap **Share this station**. It opens a filled-in GitHub issue for you to submit, so you need a GitHub account.
+- **With a photo:** send the repo owner a photo that shows the station number and both lower QR codes.
 
-- **Your own copy:** fork the repo and change `REPO` at the top of the script, and the links in this file. Add an `approved` label to your fork.
-- **Another lot run by the same operator:** change `LOT` in the script, and the `32` in `scripts/add-station.mjs`. It's the first number in the lower QR codes. This hasn't been tried.
-- **Siri phrase:** rename the shortcut. Its name is what you say.
-- **Updates:** the station list updates itself. The script doesn't, because it runs on a page where you pay. To update it, repeat step 3.
+## Privacy and payment
+
+- Your car number, phone number and settings are saved only on your phone. The script gives them only to the charging site, in the form you'd otherwise fill in yourself.
+- The script doesn't run inside the payment form and never sees your card.
+- It never retries a payment, and never presses Start more than once per charge. It presses Start for you only if you turned that on, and only when the site shows the same station and cable that it checked.
+
+## Update the script
+
+New stations arrive by themselves. The script doesn't update itself, because it runs on a site where you pay. To get a new version, repeat [step 2](#2-install-the-script) of the setup.
+
+---
+
+## Technical details
+
+You don't need anything below to charge your car.
+
+### How it works
+
+The upper QR code is the same on every station and only opens the site. Each lower QR code holds a cable code such as `32-2333-1-wGQShdWG`: the parking lot, the charger, the cable and a random part. That code can't be worked out from the number printed on the station, so the script looks it up in `stations.json`.
+
+The site accepts a cable code only through its QR scanner. The script draws the right QR code and gives it to the scanner in place of the camera picture. The site then checks the cable with the station, as it does after a normal scan.
 
 ### Make the shortcut by hand
 
-1. **Ask for Input**: type Number, prompt "Which station?".
-2. **Choose from Menu**: prompt "Cable A or B?", with the items "Cable A" and "Cable B".
+In the Shortcuts app, create a shortcut named "Charge the car" with these actions:
+
+1. **Ask for Input**, with type Number and the prompt "Which station?".
+2. **Choose from Menu**, with the prompt "Cable A or B?" and the items "Cable A" and "Cable B".
 3. Under Cable A, **Open URLs**: `https://evcapp.20fl.co.il/#evc=[Provided Input]-A`
 4. Under Cable B, **Open URLs**: `https://evcapp.20fl.co.il/#evc=[Provided Input]-B`
-5. Name it "Charge the car".
 
-## How it works
+`[Provided Input]` is the variable from the first action, so insert it from the variables above the keyboard instead of typing it.
 
-The upper QR on every station opens the same page. Each lower QR holds a code such as `32-2333-1-wGQShdWG`: the lot, the charger, the cable and a random part. The code can't be worked out from the station number, which is why there's a list.
+### Customize
 
-The site only takes a code through its QR scanner, so the script gives the scanner a drawing of the right QR instead of a camera picture. The site then does its usual check with the station. The script fills in the details form and goes no further than the card page until your card is approved. It doesn't run inside the payment form and never sees your card.
+- **Siri phrase:** rename the shortcut. Its name is what you say.
+- **Your own copy:** fork the repo, then change `REPO` at the top of the script and the links in this file. Add a label named `approved` to your fork.
+- **Another parking lot with the same operator:** change `LOT` in the script and the `32` in `scripts/add-station.mjs` to the first number in that lot's lower QR codes. Nobody has tried this yet.
 
-Your car number, phone number and settings stay on your phone.
+### Approve a new station
 
-## Tests
+This is for the repo owner. Add the `approved` label to the station's issue. A GitHub Action checks the codes, adds them to `stations.json` and closes the issue.
+
+If you were sent a photo, run `swift tools/read-photos.swift photo.heic` on a Mac to print the station number and the cable codes.
+
+### Run the tests
 
 ```sh
 npm install
@@ -82,4 +141,4 @@ npx playwright-core install webkit
 npm test
 ```
 
-The tests load the site's public files and simulate every charging and payment call. Set `BROWSER=chromium` to use Chromium instead.
+The tests run the script on the site's public files and simulate every charging and payment call. To use Chromium, install it the same way and set `BROWSER=chromium`.
