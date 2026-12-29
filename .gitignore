@@ -1,0 +1,8 @@
+node_modules/
+test/.cache/
+.DS_Store
+*.HEIC
+*.heic
+*.MP4
+*.jpg
+*.jpeg

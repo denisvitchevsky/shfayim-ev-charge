@@ -1,0 +1,7 @@
+{
+  "name": "shfayim-ev-charge",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test test/flow.test.js test/add-station.test.js" },
+  "devDependencies": { "playwright-core": "1.64.1", "qrcode": "^1.5.4" }
+}
