@@ -13,9 +13,22 @@ This is unofficial and not connected to the parking operator. It uses their norm
 You need Safari as the default browser, because the shortcut opens a web page.
 
 1. Install [Userscripts](https://apps.apple.com/app/userscripts/id1463298887) from the App Store and open it once.
-2. In Settings → Apps → Safari → Extensions → Userscripts, turn it on and allow it on `evcapp.20fl.co.il`.
-3. In Safari, open [the script](https://raw.githubusercontent.com/denisvitchevsky/shfayim-ev-charge/main/shfayim-ev-charge.user.js). Tap the page menu button by the address bar, choose Userscripts, and tap the install prompt.
+2. Turn Userscripts on and [allow it on the charging site only](#allow-userscripts-on-the-charging-site-only).
+3. In Safari, open [the script](https://raw.githubusercontent.com/denisvitchevsky/shfayim-ev-charge/main/shfayim-ev-charge.user.js). Tap the page menu button by the address bar, choose Userscripts, and tap the install prompt. If Safari asks about access to `raw.githubusercontent.com`, choose **Allow for One Day**, which is enough to install.
 4. In Safari, open [the shortcut](https://github.com/denisvitchevsky/shfayim-ev-charge/raw/main/Charge%20the%20car.shortcut), open the downloaded file and add it. If that doesn't work, [make it by hand](#make-the-shortcut-by-hand).
+
+### Allow Userscripts on the charging site only
+
+Userscripts suggests allowing it on all websites. You don't need that here, and it's safer not to.
+
+1. Open Settings → Apps → Safari → Extensions → Userscripts and turn on **Allow Extension**. Before iOS 18, Safari is directly in Settings, not under Apps.
+2. On the same screen, under Permissions, set **Other Websites** to **Ask**.
+3. In Safari, open [evcapp.20fl.co.il](https://evcapp.20fl.co.il/). It may ask for the camera, which you can decline for now.
+4. Tap the page menu button by the address bar, then Userscripts, and choose **Always Allow**. If Safari then asks where, choose this website only, not every website.
+
+To check it, go back to the screen in step 1. `evcapp.20fl.co.il` should be listed under Permissions as **Allow**, and Other Websites should still say **Ask**. You can change or remove access there at any time.
+
+The wording can differ a little between iOS versions.
 
 ## Charge
 
