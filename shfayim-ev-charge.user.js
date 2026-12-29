@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shfayim EV charge
 // @description  Opens the right station and cable on evcapp.20fl.co.il and fills in your details. Unofficial.
-// @version      1.0.0
+// @version      1.0.1
 // @match        https://evcapp.20fl.co.il/*
 // @run-at       document-start
 // @inject-into  content
@@ -121,10 +121,32 @@
     let attempt = 0;
     let decide;
     const decided = new Promise((r) => { decide = r; });
-    document.addEventListener('evc-code', (e) => {
+    // Userscripts starts scripts a little after the page, so the site has often asked
+    // for the real camera already. Then its scanner has to be started again.
+    const late = !!document.querySelector('app-home');
+    document.addEventListener('evc-code', async (e) => {
       if (e.detail) { fake = true; frame = (n) => drawQr(e.detail, n % 8); }
       decide();
+      if (e.detail && late) await restartScanner();
+      document.dispatchEvent(new CustomEvent('evc-ready'));
     }, { once: true });
+
+    // Goes to a static page of the site and back, without reloading. This works whether the
+    // camera is on, was declined, or its permission prompt is still open.
+    async function restartScanner() {
+      const go = (path) => {
+        history.replaceState(null, '', path);
+        window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+      };
+      const until = async (test) => {
+        for (let i = 0; i < 60 && !test(); i++) await new Promise((r) => setTimeout(r, 50));
+      };
+      go('/chargingCancelled');
+      await until(() => !document.querySelector('app-home'));
+      document.querySelector('.swal2-container .swal2-confirm')?.click(); // the "camera declined" message
+      go('/');
+      await until(() => document.querySelector('zxing-scanner'));
+    }
 
     // Patch the prototype: WebKit may discard the navigator.mediaDevices object,
     // and anything set on it, between two uses.
@@ -538,7 +560,10 @@
         if (!code) setJob({ ...job, mode: 'camera' });
       }
       await hooked;
+      if (code && document.body) bar('Checking the station…');
+      const ready = new Promise((r) => document.addEventListener('evc-ready', r, { once: true }));
       document.dispatchEvent(new CustomEvent('evc-code', { detail: code || '' }));
+      await Promise.race([ready, new Promise((r) => setTimeout(r, 8000))]);
     }
 
     while (screen && !document.body) await new Promise((r) => setTimeout(r, 50));

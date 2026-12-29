@@ -15,6 +15,8 @@ const script = await fs.readFile(path.join(here, '../shfayim-ev-charge.user.js')
 const stations = JSON.parse(await fs.readFile(path.join(here, '../stations.json'), 'utf8'));
 const engine = process.env.BROWSER === 'chromium' ? chromium : webkit;
 const SHOTS = process.env.SHOTS;
+// Userscripts starts scripts after the page has begun loading, so that is the default here too.
+const LATE = Number(process.env.LATE ?? 400);
 
 const gm = `window.GM = {
   getValue: async (k, d) => { const v = localStorage.getItem('gm.' + k); return v === null ? d : JSON.parse(v); },
@@ -38,7 +40,7 @@ function siteFile(pathname) { // the site's own HTML, scripts and images, fetche
   return inflight.get(pathname);
 }
 
-async function open({ hash = '', store = {}, stationStatus = () => 1, pay = '000', listUp = true, cameraCode = null } = {}) {
+async function open({ hash = '', store = {}, stationStatus = () => 1, pay = '000', listUp = true, cameraCode = null, late = LATE, camera: cameraIs = 'on' } = {}) {
   const ctx = await browser.newContext({ ...devices['iPhone 15'], defaultBrowserType: undefined });
   const calls = { info: [], start: [], cancel: [], blocked: [] };
   await ctx.route('**/*', async (route) => {
@@ -73,9 +75,11 @@ async function open({ hash = '', store = {}, stationStatus = () => 1, pay = '000
   // Stands in for the phone's real camera, pointed at a QR code.
   const camera = `window.__camera = 0;
     MediaDevices.prototype.getUserMedia = async () => { window.__camera++;
+      if ('${cameraIs}' === 'prompt') await new Promise(() => {});
+      if ('${cameraIs}'.startsWith('declined')) { await new Promise((r) => setTimeout(r, ${cameraIs === 'declined later' ? 2500 : 0})); throw new DOMException('Permission denied', 'NotAllowedError'); }
       const c = document.createElement('canvas'); c.width = c.height = 480; const x = c.getContext('2d');
       const img = new Image(); img.src = ${JSON.stringify(qr || '')};
-      setInterval(() => { x.fillStyle = '#fff'; x.fillRect(0, 0, 480, 480); if (img.naturalWidth) x.drawImage(img, 20, 20); }, 50);
+      setInterval(() => { x.fillStyle = '#fff'; x.fillRect(0, 0, 480, 480); if (img.naturalWidth && performance.now() > ${late + 1000}) x.drawImage(img, 20, 20); }, 50);
       return c.captureStream(20); };
     MediaDevices.prototype.enumerateDevices = async () => [{ kind: 'videoinput', deviceId: 'c', label: 'back', groupId: '' }];`;
   await ctx.addInitScript(`if (location.origin === '${SITE}') { ${seed} ${camera} window.__native = MediaDevices.prototype.getUserMedia; }`);
@@ -83,9 +87,9 @@ async function open({ hash = '', store = {}, stationStatus = () => 1, pay = '000
   if (process.env.BROWSER === 'chromium') { // a separate script world, as in the Safari extension
     const cdp = await ctx.newCDPSession(page);
     await cdp.send('Page.enable');
-    await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `${gm}\n${script}`, worldName: 'userscript' });
+    await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `setTimeout(() => { ${gm}\n${script} }, ${late});`, worldName: 'userscript' });
   } else {
-    await ctx.addInitScript(`if (location.origin === '${SITE}') { ${gm}\n${script} }`);
+    await ctx.addInitScript(`if (location.origin === '${SITE}') { ${late ? `setTimeout(() => { ${gm}\n${script} }, ${late});` : `${gm}\n${script}`} }`);
   }
   page.setDefaultTimeout(12000);
   const logs = []; page.on('console', (m) => logs.push(m.text())); page.on('pageerror', (e) => logs.push(`error: ${e.message}`));
@@ -128,6 +132,23 @@ test('a code the scanner can’t read in the first QR pattern still gets through
   await t.at('/userDetails'); assert.deepEqual(t.calls.info, [code]); await t.done();
 });
 
+test('it works however late the script starts, and whatever the camera prompt is doing', async () => {
+  const cases = [0, 50, 150, 1000, 3000].map((late) => ({ late }))
+    .concat(['prompt', 'declined', 'declined later'].map((camera) => ({ late: 1000, camera })));
+  const run = async () => {
+    for (let c = cases.pop(); c; c = cases.pop()) {
+      const t = await open({ hash: '#evc=5121-A', store: { profile: me }, ...c });
+      await t.at('/creditCardDetails').catch((e) => { throw new Error(`${JSON.stringify(c)}: ${e.message}`); });
+      await t.says('Then pay by card'); await pause(2500);
+      assert.deepEqual(t.calls.info, [stations['5121'].A], JSON.stringify(c));
+      assert.equal(await t.page.locator('.swal2-container').count(), 0, `message left open: ${JSON.stringify(c)}`);
+      if (c.late === 0) assert.equal(await t.page.evaluate(() => window.__camera), 0);
+      await t.done();
+    }
+  };
+  await Promise.all([run(), run(), run()]);
+});
+
 test('first charge: you type details once and press Start yourself', async () => {
   const t = await open({ hash: '#evc=5121-A' });
   await t.at('/userDetails');
@@ -145,7 +166,6 @@ test('first charge: you type details once and press Start yourself', async () =>
   assert.equal(t.calls.start.length, 1);
   await t.button('Press Start for me').click(); await pause(200);
   assert.equal(await t.saved('autoStart'), true);
-  assert.equal(await t.page.evaluate(() => window.__camera), 0);
   await t.done();
 });
 
@@ -192,7 +212,6 @@ test('an unknown station opens the camera, is remembered, and can be shared', as
 
   const again = await open({ hash: '#evc=9911-B', store: { profile: me, learned: { 9911: { B: code } } } });
   await again.at('/creditCardDetails');
-  assert.equal(await again.page.evaluate(() => window.__camera), 0);
   await again.done();
 });
 
@@ -220,7 +239,7 @@ test('without the station list, it falls back to the camera, or to the saved cop
   const t = await open({ hash: '#evc=5121-A', listUp: false, cameraCode: stations['5121'].A });
   await t.at('/userDetails'); assert.ok(await t.page.evaluate(() => window.__camera) > 0); await t.ctx.close();
   const c = await open({ hash: '#evc=5121-A', listUp: false, store: { stations } });
-  await c.at('/userDetails'); assert.equal(await c.page.evaluate(() => window.__camera), 0); await c.ctx.close();
+  await c.at('/userDetails'); await c.ctx.close();
 });
 
 test('a normal visit is left alone', async () => {

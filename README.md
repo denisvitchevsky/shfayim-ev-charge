@@ -15,6 +15,7 @@ You need Safari as the default browser, because the shortcut opens a web page.
 1. Install [Userscripts](https://apps.apple.com/app/userscripts/id1463298887) from the App Store and open it once.
 2. Turn Userscripts on and [allow it on the charging site only](#allow-userscripts-on-the-charging-site-only).
 3. In Safari, open [the script](https://raw.githubusercontent.com/denisvitchevsky/shfayim-ev-charge/main/shfayim-ev-charge.user.js). Tap the page menu button by the address bar, choose Userscripts, and tap the install prompt. If Safari asks about access to `raw.githubusercontent.com`, choose **Allow for One Day**, which is enough to install.
+   To check it, open [`evcapp.20fl.co.il/#evc=settings`](https://evcapp.20fl.co.il/#evc=settings). If you see "EV charge settings", the script is running. If you see the site's camera screen, it isn't installed or isn't allowed on the site.
 4. In Safari, open [the shortcut](https://github.com/denisvitchevsky/shfayim-ev-charge/raw/main/Charge%20the%20car.shortcut), open the downloaded file and add it. If that doesn't work, [make it by hand](#make-the-shortcut-by-hand).
 
 ### Allow Userscripts on the charging site only
