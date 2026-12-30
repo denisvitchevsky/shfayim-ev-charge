@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shfayim EV charge
 // @description  Opens the right station and cable on evcapp.20fl.co.il and fills in your details. Unofficial.
-// @version      1.0.1
+// @version      1.0.2
 // @match        https://evcapp.20fl.co.il/*
 // @run-at       document-start
 // @inject-into  content
@@ -48,7 +48,7 @@
     if (next) sessionStorage.setItem(JOB_KEY, JSON.stringify(next));
     else sessionStorage.removeItem(JOB_KEY);
   };
-  const newJob = (station, cable, mode = 'auto') => ({ station, cable, mode, step: 'scan', at: Date.now() });
+  const newJob = (station, cable, mode = 'auto') => ({ station, cable, asked: { station, cable }, mode, step: 'scan', at: Date.now() });
 
   // ---- Reading the request from the address (#evc=5121-A) -------------------
   function parseRequest(text) {
@@ -97,11 +97,12 @@
     if (!Object.keys(fresh).length) throw new Error('station list is empty');
     shared = fresh;
     await save('stations', fresh);
-    // Drop learned cables that have made it into the shared list.
+    // Drop learned cables that are in the shared list, under this number or another.
     let changed = false;
     for (const [station, cables] of Object.entries(learned)) {
       for (const cable of Object.keys(cables)) {
-        if (shared[station]?.[cable] === cables[cable]) { delete cables[cable]; changed = true; }
+        const owner = ownerOf(cables[cable], shared);
+        if (shared[station]?.[cable] === cables[cable] || (owner && owner !== station)) { delete cables[cable]; changed = true; }
       }
       if (!Object.keys(cables).length) delete learned[station];
     }
@@ -110,6 +111,13 @@
 
   const lookup = (station, cable) => learned[station]?.[cable] || shared[station]?.[cable] || null;
   const chargerId = (code) => code.split('-')[1];
+  const ownerOf = (code, ...lists) => { // the station number a code's charger is listed under
+    for (const list of lists) {
+      const found = Object.keys(list).find((s) => Object.values(list[s]).some((c) => chargerId(c) === chargerId(code)));
+      if (found) return found;
+    }
+    return null;
+  };
 
   // ---- Page side ---------------------------------------------------------------
   // Runs in the page itself. The site only accepts a cable through its QR scanner,
@@ -125,9 +133,10 @@
     // for the real camera already. Then its scanner has to be started again.
     const late = !!document.querySelector('app-home');
     document.addEventListener('evc-code', async (e) => {
-      if (e.detail) { fake = true; frame = (n) => drawQr(e.detail, n % 8); }
+      const use = e.detail && location.pathname === '/'; // not if the site has already moved on
+      if (use) { fake = true; frame = (n) => drawQr(e.detail, n % 8); }
       decide();
-      if (e.detail && late) await restartScanner();
+      if (use && late) await restartScanner();
       document.dispatchEvent(new CustomEvent('evc-ready'));
     }, { once: true });
 
@@ -159,7 +168,13 @@
         getCapabilities: () => ({}), applyConstraints: async () => {},
       };
       const stream = { getTracks: () => [track], getVideoTracks: () => [track], getAudioTracks: () => [] };
-      md.getUserMedia = async function (c) { await decided; return frame ? stream : realGet.call(this, c); };
+      md.getUserMedia = async function (c) {
+        await decided;
+        if (frame) return stream;
+        // A camera prompt answered after the scan is done must not leave the camera on.
+        if (location.pathname !== '/') throw new DOMException('Not needed any more', 'NotAllowedError');
+        return realGet.call(this, c);
+      };
       md.enumerateDevices = async function () {
         await decided;
         return frame ? [{ kind: 'videoinput', deviceId: 'evc', groupId: 'evc', label: 'back' }] : realList.call(this);
@@ -293,7 +308,9 @@
     }
   }
 
+  let hookAdded = false;
   function injectPageHook() {
+    hookAdded = true;
     const add = () => {
       const s = document.createElement('script');
       s.textContent = `(${pageHook})()`;
@@ -370,6 +387,7 @@
   }
 
   const restart = (mode) => { setJob(newJob(job.station, job.cable, mode)); location.replace('/'); };
+  const otherStation = 'The site is on a different station. Don’t pay yet.';
   const retryButtons = () => [
     button('Try again', () => restart('auto')),
     button('Scan with camera', () => restart('camera')),
@@ -413,11 +431,13 @@
       el('label', {}, 'Phone number', phone),
       el('label', {}, auto, 'Press Start for me once the card is approved'),
       button('Save', async () => {
-        const next = { plate: plate.value.trim(), phone: phone.value.trim() };
-        const ok = validProfile(next);
+        autoStart = auto.checked; // saved whatever the numbers are, so it can always be turned off
+        await save('autoStart', autoStart);
+        const next = { plate: tidy(plate.value), phone: tidy(phone.value) };
+        const ok = validProfile(next) || (!next.plate && !next.phone);
+        if (ok) await save('profile', next);
         note.className = ok ? '' : 'err';
-        note.textContent = ok ? 'Saved.' : 'Check the numbers: 7 or 8 digits for the car, 10 for the phone.';
-        if (ok) { await save('profile', next); await save('autoStart', auto.checked); }
+        note.textContent = ok ? 'Saved.' : 'The Start choice is saved, but the numbers aren’t. Use 7 or 8 digits for the car and 10 for the phone.';
       }),
       button('Close', closePanel), note,
       el('h2', { textContent: 'Stations this phone learned' }),
@@ -427,6 +447,7 @@
   function closePanel() { screen = null; root?.host.remove(); }
 
   // ---- Following the site through its steps ------------------------------------------
+  const tidy = (text) => text.replace(/[\s-]/g, '');
   const validProfile = (p) => /^\d{7,8}$/.test(p?.plate || '') && /[1-9]/.test(p.plate) && /^05[0-58]\d{7}$/.test(p.phone || '');
   const fields = () => ({
     plate: document.querySelector('app-user-details #carNumber'),
@@ -443,22 +464,27 @@
     if (location.pathname !== '/userDetails') return;
     const f = fields();
     if (!f.next || !f.next.contains(e.target)) return;
-    const p = { plate: f.plate.value.trim(), phone: f.phone.value.trim() };
+    const p = { plate: tidy(f.plate.value), phone: tidy(f.phone.value) };
     if (validProfile(p)) save('profile', p);
   }, true);
 
   // The station's answer to a cable code, whether from the script or your camera.
+  // Every answer counts, because you can scan again. Each one starts from what you asked for
+  // and forgets the answer before it, except that Start was pressed.
   document.addEventListener('evc-result', async (e) => {
-    if (!job || job.step !== 'scan') return;
+    if (!job) return;
     const { code, status } = JSON.parse(e.detail);
-    if (status !== 1 || !CODE.test(code)) { setJob({ ...job, step: 'rejected' }); return; }
+    await savedLists;
+    if (status === 1 && CODE.test(code) && !ownerOf(code, shared, learned)) await latestList; // before calling it new
+    if (!job) return;
+    const fresh = { ...newJob(job.asked.station, job.asked.cable, job.mode), started: job.started };
+    if (status !== 1 || !CODE.test(code)) { setJob({ ...fresh, step: 'rejected' }); return; }
 
-    const next = { ...job, step: 'accepted', code, cable: CABLES[code.split('-')[2]] };
+    const next = { ...fresh, step: 'accepted', code, cable: CABLES[code.split('-')[2]] };
     const known = { ...shared, ...learned };
-    const owner = Object.keys(known).find((s) => Object.values({ ...shared[s], ...learned[s] })
-      .some((c) => chargerId(c) === chargerId(code)));
+    const owner = ownerOf(code, shared, learned);
     if (owner) next.station = owner; // the QR is the truth if it disagrees with what was said
-    const mismatch = !owner && known[job.station]; // a new QR, but that number is another charger
+    const mismatch = !owner && known[next.station]; // a new QR, but that number is another charger
     if (mismatch) next.mismatch = true;
     if (!mismatch && lookup(next.station, next.cable) !== code) {
       (learned[next.station] ??= {})[next.cable] = code;
@@ -467,6 +493,14 @@
     setJob(next);
     if (next.learned) await save('learned', learned);
   });
+
+  // Is the site on the cable that was checked? It keeps its own record of the last scan.
+  function siteMatches() {
+    let model = {};
+    try { model = JSON.parse(sessionStorage.getItem('startChargingModel')) || {}; } catch { /* no match */ }
+    const [, charger, connector] = (job.code || '').split('-');
+    return !!job.code && model.chargerID === +charger && model.connector === +connector;
+  }
 
   let autoStart = false;
   let busy = false;
@@ -477,10 +511,14 @@
     const path = location.pathname;
 
     if (path === '/') {
+      if (!hookAdded) { // back here after a reload elsewhere: watch the next camera scan
+        await injectPageHook();
+        document.dispatchEvent(new CustomEvent('evc-code', { detail: '' }));
+      }
       if (job.step === 'rejected') {
         return bar('The site didn’t accept this cable. Is it plugged into the car?', 'bad', retryButtons());
       }
-      if (job.step !== 'scan') return bar('Back at the first step.', '', retryButtons());
+      if (job.step !== 'scan') return bar('Back at the first step. Scan a cable, or try the same one again.', '', retryButtons());
       if (job.mode === 'camera') return bar('Scan the QR under your cable letter.');
       if (Date.now() - startedAt > 15e3) return bar('This is taking longer than it should.', 'bad', retryButtons());
       return bar('Checking the station…');
@@ -489,6 +527,7 @@
     if (path === '/userDetails') {
       const f = fields();
       if (!f.plate || !f.phone || !f.next) return;
+      if (!siteMatches()) return bar(otherStation, 'bad', retryButtons());
       const profile = await load('profile', null);
       if (!validProfile(profile)) return bar('Type your details once. They’ll be filled in next time.');
       if (job.submitted) return bar('Check your details, then continue.');
@@ -502,6 +541,7 @@
 
     if (path === '/creditCardDetails') {
       if (job.mismatch) return bar(`This QR isn’t on station ${job.station}. Check before you pay.`, 'bad', retryButtons());
+      if (!siteMatches()) return bar(otherStation, 'bad', retryButtons());
       if (job.learned) {
         return bar(`Saved as a new station. Is ${job.station} the number on it?`, '', [button('Wrong number', async () => {
           delete learned[job.station]?.[job.cable];
@@ -509,18 +549,14 @@
           setJob(null); screen = 'ask'; askPanel();
         })]);
       }
-      return bar(autoStart ? 'Right station? Charging starts once the card is approved.' : 'Right station? Then pay by card.');
+      return bar(autoStart && !job.started ? 'Right station? Charging starts once the card is approved.' : 'Right station? Then pay by card.');
     }
 
     if (path === '/startCharging') {
       const start = document.querySelector('app-start-charging .button:not(.cancel-btn-wrapper) button.action-btn');
       if (!start) return;
-      let model = {};
-      try { model = JSON.parse(sessionStorage.getItem('startChargingModel')) || {}; } catch { /* no match below */ }
-      const [, charger, connector] = (job.code || '').split('-');
-      const match = !!job.code && !job.mismatch && model.chargerID === +charger && model.connector === +connector;
-      if (!match) return bar('The site shows a different station. Check it before you press Start.', 'bad');
-      if (job.started) return bar('Start was pressed once. If nothing happened, finish on this page.');
+      if (job.mismatch || !siteMatches()) return bar('The site shows a different station. Check it before you press Start.', 'bad');
+      if (job.started) return bar('Start was already pressed once in this tab. If this is a new charge, or nothing happened, press it yourself.');
       if (!autoStart) return bar('Card approved. Press the Start button below.');
       setJob({ ...job, started: true }); // saved first, so Start is never pressed twice
       start.click();
@@ -540,23 +576,26 @@
     }
   }
 
+  if (job && !job.asked) setJob(null); // left over from an older version
   const scanning = job?.step === 'scan' && location.pathname === '/';
   const hooked = scanning && injectPageHook(); // must be in place before the site asks for the camera
-
-  (async () => {
+  const savedLists = (async () => {
     learned = cleanStations(await load('learned', {}));
     shared = cleanStations(await load('stations', {}));
+  })();
+  const fresh = savedLists.then(refreshStations).catch((e) => console.warn('[evc]', e));
+  const latestList = Promise.race([fresh, new Promise((r) => setTimeout(r, 5000))]);
+
+  (async () => {
+    await savedLists;
     autoStart = await load('autoStart', false);
-    const fresh = refreshStations().catch((e) => console.warn('[evc]', e));
 
     if (scanning) {
       let code = null;
       if (job.mode === 'auto') {
-        code = lookup(job.station, job.cable);
-        if (!code) {
-          await Promise.race([fresh, new Promise((r) => setTimeout(r, 5000))]);
-          code = lookup(job.station, job.cable);
-        }
+        const { station, cable } = job.asked;
+        code = lookup(station, cable);
+        if (!code) { await latestList; code = lookup(station, cable); }
         if (!code) setJob({ ...job, mode: 'camera' });
       }
       await hooked;

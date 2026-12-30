@@ -71,6 +71,7 @@ To change your car number, phone number or the Start choice, open [the script's 
 | "Scan the QR under your cable letter." | This station isn't in the list yet. Scan the code once, and your phone remembers that cable. |
 | "The site didn't accept this cable." | Check that the cable is plugged into the car, then tap **Try again**. |
 | The wrong station or cable in the bar | Don't pay. Start again with Siri. |
+| "The site is on a different station. Don't pay yet." | The site isn't on the station shown in the bar. Tap **Try again** to start over. |
 | "This is taking longer than it should." | Tap **Try again**, or **Scan with camera**. |
 | "The card wasn't approved." | Nothing was retried. Continue on the site's own page. |
 | A different browser opens | Make Safari your default browser in Settings. |
@@ -85,7 +86,7 @@ If your station isn't listed, use Siri as usual. The site's camera opens, and yo
 
 To add it for everyone, do one of these:
 
-- **From your phone:** after charging, tap **Share this station**. It opens a filled-in GitHub issue for you to submit, so you need a GitHub account.
+- **From your phone:** after charging, tap **Share this station**. It opens a filled-in GitHub issue for you to submit, so you need a GitHub account. Submit it as it is, because added text gets it refused.
 - **With a photo:** send the repo owner a photo that shows the station number and both lower QR codes.
 
 ## Privacy and payment
@@ -129,7 +130,9 @@ In the Shortcuts app, create a shortcut named "Charge the car" with these action
 
 ### Approve a new station
 
-This is for the repo owner. Add the `approved` label to the station's issue. A GitHub Action checks the codes, adds them to `stations.json` and closes the issue.
+This is for the repo owner. Add the `approved` label to the station's issue. A GitHub Action checks the codes, adds them to `stations.json`, and closes the issue with a list of what it added.
+
+The issue must contain only the text that **Share this station** fills in. The action refuses anything else, and refuses to replace a code that's already listed. If a sticker on a station changes, edit `stations.json` by hand.
 
 If you were sent a photo, run `swift tools/read-photos.swift photo.heic` on a Mac to print the station number and the cable codes.
 

@@ -40,7 +40,7 @@ function siteFile(pathname) { // the site's own HTML, scripts and images, fetche
   return inflight.get(pathname);
 }
 
-async function open({ hash = '', store = {}, stationStatus = () => 1, pay = '000', listUp = true, cameraCode = null, late = LATE, camera: cameraIs = 'on' } = {}) {
+async function open({ hash = '', store = {}, stationStatus = () => 1, pay = '000', listUp = true, cameraCode = null, startStatus = 1, listDelay = 0, late = LATE, camera: cameraIs = 'on' } = {}) {
   const ctx = await browser.newContext({ ...devices['iPhone 15'], defaultBrowserType: undefined });
   const calls = { info: [], start: [], cancel: [], blocked: [] };
   await ctx.route('**/*', async (route) => {
@@ -52,7 +52,7 @@ async function open({ hash = '', store = {}, stationStatus = () => 1, pay = '000
         case 'AppChargerInfo': calls.info.push(body.chargePoint);
           return json({ status: stationStatus(calls.info.length), parkingLotNameHe: 'שפיים', parkingLotNameEn: 'Shfayim', parkingLotNameAr: 'x' });
         case 'AppUrlObligo': return json({ status: 1, url: 'https://pay.invalid/form' });
-        case 'AppSetTransaction': calls.start.push(body); return json({ status: 1 });
+        case 'AppSetTransaction': calls.start.push(body); return json({ status: startStatus });
         case 'AppCancelObligo': calls.cancel.push(body); return json({ status: '000' });
       }
     }
@@ -60,7 +60,7 @@ async function open({ hash = '', store = {}, stationStatus = () => 1, pay = '000
       const q = `errorCode=${pay}&mid=1&cardExp=0130&cardToken=tok&authNumber=9&cgUid=u&cardMask=458000******1234`;
       return route.fulfill({ contentType: 'text/html', body: `<input id=card placeholder="Card number" style="font-size:18px;width:90%"><button id=pay onclick="location='${SITE}/payment/redirect?${q}'">Pay</button>` });
     }
-    if (url.origin === 'https://raw.githubusercontent.com') return listUp ? json(stations) : route.abort();
+    if (url.origin === 'https://raw.githubusercontent.com') { await pause(listDelay); return listUp ? json(stations) : route.abort(); }
     if (url.origin === SITE && req.method() === 'GET') {
       const page = req.resourceType() === 'document' ? '/' : url.pathname;
       const f = await siteFile(page);
@@ -76,11 +76,12 @@ async function open({ hash = '', store = {}, stationStatus = () => 1, pay = '000
   const camera = `window.__camera = 0;
     MediaDevices.prototype.getUserMedia = async () => { window.__camera++;
       if ('${cameraIs}' === 'prompt') await new Promise(() => {});
+      if ('${cameraIs}' === 'allowed later') await new Promise((r) => setTimeout(r, 2500));
       if ('${cameraIs}'.startsWith('declined')) { await new Promise((r) => setTimeout(r, ${cameraIs === 'declined later' ? 2500 : 0})); throw new DOMException('Permission denied', 'NotAllowedError'); }
       const c = document.createElement('canvas'); c.width = c.height = 480; const x = c.getContext('2d');
-      const img = new Image(); img.src = ${JSON.stringify(qr || '')};
+      const img = window.__qr ??= new Image(); if (!img.src) img.src = ${JSON.stringify(qr || '')};
       setInterval(() => { x.fillStyle = '#fff'; x.fillRect(0, 0, 480, 480); if (img.naturalWidth && performance.now() > ${late + 1000}) x.drawImage(img, 20, 20); }, 50);
-      return c.captureStream(20); };
+      const s = c.captureStream(20); (window.__tracks ??= []).push(...s.getTracks()); return s; };
     MediaDevices.prototype.enumerateDevices = async () => [{ kind: 'videoinput', deviceId: 'c', label: 'back', groupId: '' }];`;
   await ctx.addInitScript(`if (location.origin === '${SITE}') { ${seed} ${camera} window.__native = MediaDevices.prototype.getUserMedia; }`);
   const page = await ctx.newPage();
@@ -134,7 +135,7 @@ test('a code the scanner can’t read in the first QR pattern still gets through
 
 test('it works however late the script starts, and whatever the camera prompt is doing', async () => {
   const cases = [0, 50, 150, 1000, 3000].map((late) => ({ late }))
-    .concat(['prompt', 'declined', 'declined later'].map((camera) => ({ late: 1000, camera })));
+    .concat(['prompt', 'declined', 'declined later', 'allowed later'].map((camera) => ({ late: 1000, camera })));
   const run = async () => {
     for (let c = cases.pop(); c; c = cases.pop()) {
       const t = await open({ hash: '#evc=5121-A', store: { profile: me }, ...c });
@@ -142,6 +143,8 @@ test('it works however late the script starts, and whatever the camera prompt is
       await t.says('Then pay by card'); await pause(2500);
       assert.deepEqual(t.calls.info, [stations['5121'].A], JSON.stringify(c));
       assert.equal(await t.page.locator('.swal2-container').count(), 0, `message left open: ${JSON.stringify(c)}`);
+      if (c.camera === 'allowed later') await pause(1500);
+      assert.equal(await t.page.evaluate(() => (window.__tracks || []).filter((x) => x.readyState === 'live').length), 0, `camera left on: ${JSON.stringify(c)}`);
       if (c.late === 0) assert.equal(await t.page.evaluate(() => window.__camera), 0);
       await t.done();
     }
@@ -262,4 +265,98 @@ test('a request it can’t read asks for the station; settings can be edited', a
   await s.button('Save').click(); await pause(200);
   assert.deepEqual([await s.saved('profile'), await s.saved('autoStart')], [me, true]);
   await s.done();
+});
+
+const pointCameraAt = async (t, code) => { const src = await QRCode.toDataURL(code, { width: 440 }); await t.page.evaluate((x) => { window.__qr.src = x; }, src); };
+const nothing = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+
+test('a second scan after a rejected one is the one that counts', async () => {
+  const code = '32-2999-2-AbCd/+12';
+  const t = await open({ hash: '#evc=9911-B', store: { profile: me, autoStart: true }, stationStatus: (n) => (n === 1 ? 7 : 1), cameraCode: code });
+  await t.says('Is it plugged'); await t.page.locator('.swal2-close').click();
+  await t.at('/creditCardDetails'); await t.says('Saved as a new station');
+  assert.deepEqual(await t.saved('learned'), { 9911: { B: code } });
+  await t.pay(); await t.at('/success'); await pause(500);
+  assert.equal(t.calls.start.length, 1);
+  await t.done();
+});
+
+test('going back and scanning another cable updates the bar', async () => {
+  const t = await open({ hash: '#evc=9911-A', store: { profile: me, autoStart: true }, cameraCode: stations['5121'].A });
+  await t.at('/creditCardDetails'); await t.page.locator('#evc-host .id', { hasText: '5121 · A' }).waitFor();
+  await t.page.evaluate((x) => { window.__qr.src = x; }, nothing);
+  for (let i = 0; i < 4 && new URL(t.page.url()).pathname !== '/'; i++) { await t.page.evaluate(() => history.back()); await pause(500); }
+  await t.at('/'); await t.says('Back at the first step');
+  await pointCameraAt(t, stations['4722'].B);
+  await t.at('/creditCardDetails'); await t.says('Charging starts once');
+  await t.page.locator('#evc-host .id', { hasText: '4722 · B' }).waitFor();
+  await t.pay(); await t.at('/success');
+  assert.deepEqual(t.calls.start.map((s) => [s.chargerID, s.connector]), [[2322, 2]]);
+  await t.done();
+});
+
+test('if the site is on another station, it says so before you pay and never starts', async () => {
+  const t = await open({ hash: '#evc=5121-A', store: { profile: me, autoStart: true } });
+  await t.at('/creditCardDetails'); await t.says('Charging starts once');
+  await t.page.evaluate(() => { const m = JSON.parse(sessionStorage.startChargingModel); m.chargerID = 2322; sessionStorage.startChargingModel = JSON.stringify(m); });
+  await t.says('Don’t pay yet'); await t.shot('10-other-station');
+  await t.pay(); await t.at('/startCharging'); await t.says('different station'); await pause(800);
+  assert.equal(t.calls.start.length, 0);
+  await t.done();
+});
+
+test('a failed Start is not repeated, even after a reload', async () => {
+  const t = await open({ hash: '#evc=5121-A', store: { profile: me, autoStart: true }, startStatus: 9 });
+  await t.at('/creditCardDetails'); await t.pay(); await t.at('/startCharging'); await t.says('already pressed once'); await pause(1000);
+  await t.page.reload(); await pause(2500);
+  assert.equal(t.calls.start.length, 1);
+  await t.done();
+});
+
+test('automatic Start can be turned off without filling in the numbers', async () => {
+  const run = async (plate, note) => {
+    const s = await open({ hash: '#evc=settings', store: { autoStart: true } });
+    const inputs = s.page.locator('#evc-host input');
+    await inputs.nth(0).fill(plate); await inputs.nth(2).uncheck(); await s.button('Save').click();
+    await s.page.locator('#evc-host p', { hasText: note }).waitFor();
+    assert.equal(await s.saved('autoStart'), false);
+    await s.done();
+  };
+  await Promise.all([run('', 'Saved.'), run('123', 'Start choice is saved')]);
+});
+
+test('a tampered station list can’t add anything but valid cables', async () => {
+  const bad = { 5121: { A: '<img src=x onerror=alert(1)>', B: ['x'] }, 'x"><b>': stations['4722'], 4811: { A: stations['4722'].B }, 4812: null };
+  const t = await open({ hash: '#evc=5121-A', store: { stations: bad }, listUp: false, cameraCode: stations['4722'].A });
+  await t.at('/userDetails'); assert.deepEqual(t.calls.info, [stations['4722'].A]);
+  await t.ctx.close();
+});
+
+test('a known cable scanned before the list arrives is not saved under the wrong number', async () => {
+  const t = await open({ hash: '#evc=5121-B', store: { profile: me }, cameraCode: stations['4722'].B, listDelay: 3000 });
+  await t.at('/creditCardDetails'); await t.says('Then pay by card');
+  await t.page.locator('#evc-host .id', { hasText: '4722 · B' }).waitFor();
+  assert.equal(await t.saved('learned'), null);
+  assert.deepEqual(t.calls.info, [stations['4722'].B]);
+  await t.done();
+});
+
+test('a cable learned under the wrong number is dropped once the list has it', async () => {
+  const learned = { 5122: { B: stations['4722'].B }, 9911: { B: '32-2999-2-AbCd/+12' } };
+  const t = await open({ hash: '#evc=settings', store: { learned } });
+  await t.page.locator('#evc-host p', { hasText: '9911' }).waitFor();
+  assert.deepEqual(await t.saved('learned'), { 9911: learned[9911] });
+  await t.done();
+});
+
+test('a second charge in the same tab leaves Start to you, and says so', async () => {
+  const t = await open({ hash: '#evc=9911-A', store: { profile: me, autoStart: true }, cameraCode: stations['5121'].A });
+  await t.at('/creditCardDetails'); await t.pay(); await t.at('/success'); await pause(500);
+  await t.page.evaluate(() => { history.replaceState(null, '', '/'); dispatchEvent(new PopStateEvent('popstate', { state: null })); });
+  await t.says('Back at the first step'); await t.page.waitForFunction(() => window.__qr);
+  await pointCameraAt(t, stations['4722'].B);
+  await t.at('/creditCardDetails'); await t.says('Then pay by card'); await t.pay();
+  await t.at('/startCharging'); await t.says('press it yourself'); await pause(800);
+  assert.equal(t.calls.start.length, 1);
+  await t.done();
 });
